@@ -410,7 +410,7 @@ function introOverview(): string {
   };
   const TONE: Record<string, string> = { running: 'c-blue', next: 'c-blue', timed: 'c-blue', you: 'c-yellow', after: 'c-gray' };
   const paused = S?.business?.settings?.paused || S?.business?.settings?.tools?.seo === false;
-  const now = flashNow(S?.activity ?? [], { paused: !!paused, job: up.find((x) => x.state === 'running')?.title });
+  const now = flashNow(S?.activity ?? [], { paused: !!paused, job: up.find((x) => x.state === 'running')?.title, cap: S?.dailyCap });
   const snapshotCard = `<section class="card">
     <div class="ov-day-title"><h3>Flash’s to-do list</h3><div class="status ${now.tone}" title="${esc(`${now.head} · ${now.text}`)}"><i></i><b>${esc(now.head)}</b><span>${esc(now.text)}</span></div></div>
     <div class="ov-day">

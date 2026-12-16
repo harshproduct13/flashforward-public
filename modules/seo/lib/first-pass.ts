@@ -72,7 +72,9 @@ type PassLast = { status: string; error?: string; summary?: string; at?: string;
  * `reasons`, why a queued step hasn't started (the loop's words); `stuck`, failed steps the "Your first plan is stuck"
  * task asks the owner about; `quietUntil`, when quiet hours end if they hold the next step.
  */
-export type PassRowsMore = { gate?: string; reasons?: Record<string, string>; stuck?: Set<string>; quietUntil?: string; pauses?: Record<string, string> };
+export type PassRowsMore = { gate?: string; reasons?: Record<string, string>; stuck?: Set<string>; quietUntil?: string; pauses?: Record<string, string>;
+  /** When a paused step carries on (1.20.0), for the Overview's to-do list. */
+  pauseUntil?: Record<string, string> };
 export function passRows(steps: PassStep[], last: Record<string, PassLast | null | undefined>, failing: Set<string>, more: PassRowsMore = {}): PassRow[] {
   const done = new Set(steps.filter((s) => last[s.step]?.status === 'done').map((s) => s.step));
   const ever = (s: string) => done.has(s);
@@ -87,14 +89,14 @@ export function passRows(steps: PassStep[], last: Record<string, PassLast | null
     if (failing.has(s.step)) return row('you', r?.error ?? '');
     const waitDeps = s.after.some((a) => !ever(a));
     // A pause is Flash's (Google's break or pace: 'waiting') or the owner's (a robot check to solve, 1.17.0: 'you').
-    if (!waitDeps && !gated(s) && more.pauses?.[s.step] && !more.stuck?.has(s.step) && r?.status !== 'skipped') return row(/^Waiting for you/.test(more.pauses[s.step]) ? 'you' : 'waiting', more.pauses[s.step], null);
+    if (!waitDeps && !gated(s) && more.pauses?.[s.step] && !more.stuck?.has(s.step) && r?.status !== 'skipped') return { ...row(/^Waiting for you/.test(more.pauses[s.step]) ? 'you' : 'waiting', more.pauses[s.step], null), ...(more.pauseUntil?.[s.step] && { next: more.pauseUntil[s.step] }) };
     if (more.stuck?.has(s.step)) return row('you', `${String(r?.error ?? 'It failed.').replace(/\s+$/, '')} Fix it, then press Try again on “Your first plan is stuck” in Ready for you.`);
     const wait = s.after.filter((a) => !ever(a)).map((a) => steps.find((x) => x.step === a)?.label ?? a);
     if (!wait.length && gated(s)) return row('you', `Waiting for you: ${more.gate}`, null);
     if (r?.status === 'skipped') return row('retry', 'You stopped it. Flash tries again tomorrow morning.');
     if (r?.status === 'failed') return row('retry', r.error ?? '');
     if (wait.length) return row('waiting', `After ${wait.join(' and ')}`, null);
-    return row('waiting', more.quietUntil ? `Starts at ${more.quietUntil}, after quiet hours` : 'Next', null);
+    return row('waiting', more.quietUntil ? `Starts at ${more.quietUntil}, after quiet hours` : 'Next: Flash starts it at its next check, within 15 minutes', null);
   });
 }
 
@@ -111,7 +113,8 @@ export function passSays(r: PassRow, now = new Date(), clock = (d: Date) => d.to
     return { when: later ? `${r.progress ? 'Continues' : 'Starts'} ${day}${clock(next)}` : 'Up next',
       detail: r.progress ? `${r.progress}. Flash reads Google a few pages at a time, so Google doesn’t block it` : r.detail };
   }
-  return r.detail === 'Next' ? { when: 'Up next', detail: '' } : { when: 'Waiting', detail: r.detail };
+  const next = r.detail.match(/^Next(?:: (.*))?$/); // passRows' words for a step nothing holds (1.20.0: with when it starts)
+  return next ? { when: 'Up next', detail: next[1] ?? '' } : { when: 'Waiting', detail: r.detail };
 }
 
 // ---------------------------------------------------------------- a new site's pass, step by step (1.16.0)
