@@ -71,6 +71,10 @@ test('the status pill counts SEO jobs only, and names the module Flash is busy w
   assert.equal(say(['social:running', 'seo:queued']), 'Working on Social posts · 1 SEO job queued');
   assert.equal(say(['social:running', 'seo:running'], { job: 'Ranking watch' }), 'Working · Ranking watch');
   assert.equal(say(['seo:queued'], { cap: { used: 10, limit: 10 } }), 'Daily limit used · 10 of 10 runs · 1 SEO job queued');
+  const limit = { until: at(19, 30).toISOString() };
+  assert.equal(say(['seo:queued'], { limit, cap: { used: 10, limit: 10 } }), 'Usage limit · resets at 19:30 · 1 SEO job queued', 'it outranks the daily limit');
+  assert.equal(say(['seo:running'], { limit, job: 'Ranking watch' }), 'Working · Ranking watch', 'a job that needs no agent still runs');
+  assert.equal(say(['social:queued'], { limit }), 'Idle · no SEO jobs queued');
   assert.equal(say(['social:queued'], { cap: { used: 10, limit: 10 } }), 'Idle · no SEO jobs queued', 'no SEO work waits for it');
   assert.equal(say(['seo:running'], { paused: true }), 'Paused · Nothing runs until you resume');
 });

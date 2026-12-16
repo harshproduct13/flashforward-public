@@ -10,7 +10,8 @@ Needs app 1.16.2. **The original repo's 1.18.2 and 1.18.3 are in** (their notes 
 repo used 1.18.2 for something else). Where they met this repo's work, this repo's stays (owner's call, 2026-12-16):
 - A first-pass step about to start says "Up next", with when Flash starts it as the detail.
 - Flash's to-do list shows when a step stopped at the agent's usage limit carries on, instead of "Up next".
-- The to-do list's status says "Daily limit used" when the day's agent runs are used and SEO jobs wait.
+- The to-do list's status says "Usage limit" (and when it resets) or "Daily limit used" when SEO jobs wait for one, as
+  the top bar does.
 
 ## 1.19.2 (2026-12-15)
 

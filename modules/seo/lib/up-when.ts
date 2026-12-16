@@ -20,7 +20,7 @@ export function upWhen(x: Up, now = new Date()) {
 
 /** The to-do list's status pill: what Flash is doing for SEO & AEO, or which other module it's busy with. `runs` is the
  *  dashboard's Activity; `job` the SEO job running now, in the list's words. */
-export function flashNow(runs: { tool: string; status: string }[], o: { paused?: boolean; job?: string; cap?: { used: number; limit: number } | null } = {}): { tone: 'busy' | 'idle' | 'paused' | 'limit'; head: string; text: string } {
+export function flashNow(runs: { tool: string; status: string }[], o: { paused?: boolean; job?: string; cap?: { used: number; limit: number } | null; limit?: { until: string } | null } = {}): { tone: 'busy' | 'idle' | 'paused' | 'limit'; head: string; text: string } {
   if (o.paused) return { tone: 'paused', head: 'Paused', text: 'Nothing runs until you resume' };
   const queued = runs.filter((r) => r.tool === 'seo' && r.status === 'queued').length;
   const wait = queued ? `${queued} SEO job${queued === 1 ? '' : 's'} queued` : '';
@@ -30,6 +30,8 @@ export function flashNow(runs: { tool: string; status: string }[], o: { paused?:
     const other = ({ social: 'Social posts', email: 'Email', business: 'Your business' } as Record<string, string>)[running[0].tool] ?? 'something else';
     return { tone: 'busy', head: `Working on ${other}`, text: wait || 'no SEO jobs queued' };
   }
-  if (wait && o.cap) return { tone: 'limit', head: 'Daily limit used', text: `${o.cap.used} of ${o.cap.limit} runs · ${wait}` }; // 1.20.0, as the top bar says
+  // The agent's own usage limit, then the day's runs (1.20.0): the same words and order as the top bar.
+  if (wait && o.limit) return { tone: 'limit', head: 'Usage limit', text: `resets at ${new Date(o.limit.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${wait}` };
+  if (wait && o.cap) return { tone: 'limit', head: 'Daily limit used', text: `${o.cap.used} of ${o.cap.limit} runs · ${wait}` };
   return wait ? { tone: 'idle', head: 'On', text: wait } : { tone: 'idle', head: 'Idle', text: 'no SEO jobs queued' };
 }
