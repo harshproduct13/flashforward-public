@@ -67,8 +67,7 @@ byline asked on its own card and kept the answer to itself, so every new page as
 
 ## 1.20.0 (2026-12-16)
 
-Needs app 1.16.2. **The original repo's 1.18.2 and 1.18.3 are in** (their notes are below, marked "the original repo"; this
-repo used 1.18.2 for something else). Where they met this repo's work, this repo's stays (owner's call, 2026-12-16):
+Needs app 1.16.2. **Flash's to-do list and the first pass know about the limits shown since app 1.16.2.**
 - A first-pass step about to start says "Up next", with when Flash starts it as the detail.
 - Flash's to-do list shows when a step stopped at the agent's usage limit carries on, instead of "Up next".
 - The to-do list's status says "Usage limit" (and when it resets) or "Daily limit used" when SEO jobs wait for one, as
@@ -100,9 +99,7 @@ Needs app 1.16.0. **The Overview says what Flash does next and what it finished*
 - The card's button and every Next 5 row open the Game plan. Its first-pass table says when a step continues and how
   far it got ("Continues 18:47", "25 of 45 answers in") instead of "Starting" (`passSays`).
 
-## 1.18.2 (2026-12-15)
-
-Needs app 1.16.0. **Connecting Keyword Planner no longer asks for the same account again and again.** The owner's "Use
+**Connecting Keyword Planner no longer asks for the same account again and again.** The owner's "Use
 Acme" was never passed to the agent, so Google's account list came back and the question started over.
 - **Plain code decides, the agent only reports** (`lib/planner-account.ts`): it opens the exact address it's given,
   clicks at most the one row it's told to, and answers in a fixed format that is checked. One more look, at most, when
@@ -117,7 +114,7 @@ Acme" was never passed to the agent, so Google's account list came back and the 
 - Claude in Chrome closes the tab it opened unless the owner has something to do in it, so tabs don't pile up.
 - Codex and Antigravity: the same rules, and a closed tab is opened again.
 
-## 1.18.3 (2026-12-15, the original repo)
+## 1.18.3 (2026-12-15)
 
 Needs app 1.16.2. **A new site's first pass no longer stops for a day at the agent's usage limit.** A step that failed
 because Claude Code (or Codex, Antigravity) had used up its plan's limit counted as a failed day, so it waited until the
@@ -129,7 +126,7 @@ starts as soon as a setup task is finished** (`whenSetupDone` in `lib/setup.ts`)
 **The setup chats say which step is next** after each one is done ("Next: **What a win looks like**, the last step. It's
 open in the card above."), so the chat never reads like the end while a step is still open.
 
-## 1.18.2 (2026-12-15, the original repo)
+## 1.18.2 (2026-12-15)
 
 Needs app 1.16.0. **A new site's Search Console report imports.** A day with no impressions has a blank Position and
 CTR in Google's `Chart.csv`; that used to reject the whole 28-day report ("The daily clicks and impressions in this
