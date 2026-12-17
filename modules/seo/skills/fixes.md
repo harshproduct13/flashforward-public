@@ -49,7 +49,8 @@ have"). Never copy a competitor's sentence; write ours.
 - *Bylines.* Follow how the owner chose to sign pages: a real person (their name, role and a line on why they know the
   topic, linked to an author or About page), the company (its name, linked to the About page), or none. Put the byline
   in the layout or template articles share, once, and add the same author to the page's Article / BlogPosting structured
-  data as a Person (or Organization) with a `url`, and `sameAs` for the profiles the owner gave. No answer yet: ASK.
+  data as a Person (or Organization) with a `url`, and `sameAs` for the profiles the owner gave. No answer yet: ASK
+  once, with "key": "byline" (it's for the whole site). Already answered: use it, never ask again.
 - *Dates.* A visible "Last updated" date and `datePublished` / `dateModified` in the structured data, the same date in
   both. Change the date only when the content really changes in the same draft; never to look fresh.
 - *Comparisons.* Every "best", "vs" or "alternatives" page has a short "How we compared" section: the criteria, where

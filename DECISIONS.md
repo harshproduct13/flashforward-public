@@ -6,6 +6,14 @@ Older decisions (before 2026-12-09) are in `GAMEPLAN.md`, `PLAN.md` and `modules
 
 How to add one: date, the decision in plain words, **Why**, and where it's built (version) if it is.
 
+## 2026-12-17
+
+- **Who signs the pages is asked once and used everywhere.** One answer signs every article, guide, comparison and free
+  tool; tasks that need it wait on one question, and it can be changed in Setup. **Why:** Flash asked the owner the same
+  thing on four cards. *Built: SEO 1.22.0.*
+- **An update must work for people already using FlashForward: they pull, and nothing breaks or needs doing by hand.**
+  Here, answers given before the update are picked up by themselves. **Why:** people run it on their own computers.
+
 ## 2026-12-16
 
 - **Draft at most two new pages per business day alongside the monthly limit.** Revisions use the existing page allowance. **Why:** keep the pace of new pages manageable. *SEO 1.21.0.*

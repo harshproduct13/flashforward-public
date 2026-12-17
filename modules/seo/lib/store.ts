@@ -278,7 +278,7 @@ export async function history(bid: number, limit = 200) {
          CASE WHEN step = 'work_task' THEN (SELECT t.title FROM seo_tasks t WHERE t.business_id = runs.business_id AND t.id::text = runs.input->>'task') END AS task FROM runs
        WHERE business_id = $1 AND tool = 'seo' AND status IN ('done', 'failed') ORDER BY at DESC LIMIT $2`, [bid, limit]),
     q(`SELECT id, status, title, decided_at, payload FROM items WHERE business_id = $1 AND tool = 'seo' AND decided_at IS NOT NULL ORDER BY decided_at DESC LIMIT $2`, [bid, limit]),
-    q(`SELECT id, title, ask FROM seo_tasks WHERE business_id = $1 AND ask->>'answer' IS NOT NULL`, [bid]),
+    q(`SELECT id, title, ask FROM seo_tasks WHERE business_id = $1 AND ask->>'answer' IS NOT NULL AND ask->>'settled' IS NULL`, [bid]), // settled: given by the site's one byline answer, not typed again
     // Closed Game plan tasks: they leave the Game plan, so their details live here. A task that came with a plan the
     // owner discarded is already in History as that discard.
     q(`SELECT t.title, t.status, t.note, t.updated_at AS at FROM seo_tasks t LEFT JOIN items i ON i.id = t.item_id AND i.business_id = t.business_id
