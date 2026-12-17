@@ -85,6 +85,7 @@ import { judgeChanges, pageChanges, backfill, holdWaiting, fillBaselines } from 
 import { runStudy } from './lib/study.ts';
 import { runReview } from './lib/review.ts';
 import * as trust from './lib/trust.ts';
+import { settleByline, isBylineAsk } from './lib/byline.ts';
 import * as bl from './lib/backlinks.ts';
 import * as robot from './lib/robot.ts';
 
@@ -686,7 +687,7 @@ const everDone = async (bid: number, step: string) =>
 export const seo: Tool = {
   id: 'seo', name: 'SEO & AEO',
   // This module's version: bump it with every change here (AGENTS.md → Versions). Changes: CHANGELOG.md in this folder.
-  version: '1.21.0', requires: '1.16.2',
+  version: '1.22.0', requires: '1.16.2',
   steps: {
     google_download: {
       label: 'Checking Chrome downloads', manual: true, thinks: true, timeoutMs: 3 * 60_000,
@@ -1331,6 +1332,8 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
           if (next === 'check') due.push({ step: 'ai_check', why: 'AI answers check, every 3 days', key: `seo.ai_check:${b.id}:${today()}`, business: b.id, maxAttempts: 1 });
         }
       }
+      // Who signs the pages (1.22.0): one answer for the site, also one given before this version; its other cards close.
+      await settleByline(b.id);
       // A Game plan task that was dropped or finished closes its cards in Ready for you ("Do" / "Flash asks you").
       for (const t of await store.listTasks(b.id)) {
         if (t.status === 'done' || !['seo_task', 'seo_ask'].includes(String((t as any).flow)) || !(t as any).seoTask) continue;
@@ -1626,12 +1629,16 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
         await store.setTask(bid, `t-seo-ask-${bid}-${id}`, 'done', 'You asked Flash back; it looks into it and updates you');
         return { followup: await startFollowUp(bid, { tool: 'seo', source: 'reply', comment: `Flash asked: “${t.ask.q}” The owner replied: “${answer}”`, items: [], heading: t.title, ref: { seoTask: id } }) };
       }
-      await answerTask(bid, id, answer);
+      const r = await answerTask(bid, id, answer);
       await planNow(bid);
-      return { ok: true };
+      return { ok: true, ...r };
     },
     /** The owner answered a trust question (or took Flash's recommendation). */
-    async answerTrust(bid, body) { return trust.answerTrust(bid, String(body.key ?? ''), String(body.answer ?? '')); },
+    async answerTrust(bid, body) {
+      const r = await trust.answerTrust(bid, String(body.key ?? ''), String(body.answer ?? ''));
+      if (await settleByline(bid)) await planNow(bid); // the tasks that waited to know who signs (1.22.0)
+      return r;
+    },
     /** Change an answer: the question goes back to Ready for you, with Flash's recommendation. */
     async reaskTrust(bid, body) {
       const [r] = await q(`SELECT key, question, why, recommend, choices, section FROM seo_trust WHERE business_id = $1 AND key = $2`, [bid, String(body.key ?? '')]);
@@ -1992,8 +1999,10 @@ export const seoReady: ReadyHookMap = {
       const r: any = await seo.routes!.answerTask(bid, { id: t.seoTask, answer });
       return r?.followup
         ? { note: 'You asked Flash back; it looks into it and updates you', text: 'That’s a question back, so I haven’t saved it as your answer. I’m looking into it now and I’ll come back with what I found and what I recommend, in Updates from Flash.' }
+        : r?.site ? { note: `Answered: ${answer.slice(0, 200)}`, text: `Saved. Every article, guide, comparison and free tool is signed this way from now on, and I won’t ask again.${r.also ? ` ${r.also} other task${r.also > 1 ? 's' : ''} asked the same: answered too.` : ''} Change it any time in SEO & AEO → Setup → Who stands behind the site. Drafts still come to Ready for you for your OK.` }
         : { note: `Answered: ${answer.slice(0, 200)}`, text: 'Saved in Your business. Your task has priority when Flash is free; any change to your site comes back to Ready for you for your OK.' };
     },
+    hint: (t) => (isBylineAsk({ q: t.title }) ? { save: 'their answer (name and role, in their words, "answer"). It signs every article, guide, comparison and free tool from now on, so say that; if they want it for this page only, put "only this page" in the answer', saveLabel: 'Sign your pages this way' } : {}),
   },
   seo_trust: {
     async save(bid, t, answer) {

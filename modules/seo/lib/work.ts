@@ -11,7 +11,8 @@
 import { pageLimit } from './page-limits.ts';
 import { agentLimit } from '../../../src/agents.ts';
 import { briefsForPage, briefFor, briefText } from './study.ts';
-import { trustText, bylineChoice } from './trust.ts';
+import { BASE, trustText } from './trust.ts';
+import { askByline, bylineState, bylineText, isBylineAsk, keepByline, settleByline } from './byline.ts';
 import { holds, heldPage, isGate } from './changes.ts';
 import { isLinksTask, linkBrief, onlyAddsLinks, PER_PAGE_WEEK } from './links.ts';
 import { isSitemapTask, sitemapBrief, sitemapText } from './sitemap-work.ts';
@@ -148,6 +149,7 @@ export async function runTask(ctx: StepContext) {
     await q(`UPDATE seo_tasks SET status='todo' WHERE business_id=$1 AND id=$2
       AND status='you' AND note='Waiting for you to retry in Ready for you'`, [bid,id]);
   }
+  await settleByline(bid);
   const t = await S.getTask(bid, id);
   if (!t) throw new Error('That task is no longer on the Game plan.');
   if (!['todo', 'doing'].includes(t.status)) return { summary: `Skipped: “${t.title}” is ${t.status}`, output: {} };
@@ -257,7 +259,7 @@ How to do it:
   markup: an <a href="/path">, a Markdown [words](/path), or the framework's link component).
 - Each page you add links on is its own page: FIX lines for it, then its PAGE_DONE.
 ` : '';
-  const answered = t.ask?.answer ? `\nYou asked the owner: “${t.ask.q}” They answered: “${t.ask.answer}” (true as given).\n` : '';
+  const answered = t.ask?.aside ? `\nThe owner was asked who signs pages and set it aside: do the task with no byline.\n` : t.ask?.answer ? `\nYou asked the owner: “${t.ask.q}” They answered: “${t.ask.answer}” (true as given).\n` : '';
   const said = (t.feedback ?? []).filter((f: any) => f.text).slice(-6);
   const owner = said.length ? `\n## What the owner said about your earlier drafts (follow it)\n${said.map((f: any) => `- ${f.page ? `${f.page}: ` : ''}${f.kind === 'edit' ? 'asked for edits' : 'discarded it'}: “${f.text}”${f.before ? ` (your draft was: ${f.before})` : ''}`).join('\n')}\n` : '';
 
@@ -384,7 +386,8 @@ ${(await store.factsText(bid)).slice(0, 6000) || '(no facts yet)'}
 
 ## Who stands behind the site (the owner's trust answers; true as given, and the only source for bylines, authors,
 ## reviews, figures and testing claims)
-${await (async () => { const b = await bylineChoice(bid); const tt = await trustText(bid); return `Bylines: ${b === 'person' ? 'a real person (see below)' : b === 'company' ? 'the company, linked to the About page' : b === 'none' ? 'none: the owner chose no bylines' : 'not decided yet (ASK if this task needs one)'}\n${tt || '(no answers yet)'}`; })()}
+${await bylineText(bid)}
+${(await trustText(bid)) || '(no answers yet)'}
 
 ${browser?.text ?? '## Your browser\nNo Chrome is connected to the agent, so you can\'t open Search Console or other logged-in sites: use the web.\n'}
 ## Plan first
@@ -400,6 +403,7 @@ Ask the owner only for what you can't get yourself: a fact only they know, a dec
 tried to get and couldn't. Never ask the owner for data you can read yourself in your browser or on the web.
 If the task still needs a fact you don't have and the owner hasn't answered it above, write only this line and stop:
 ASK {"q": "<one short question to the owner>", "why": "<under 15 words>", "recommend": "<what you'd do for this business, 1–2 sentences>", "section": "about|sell|buyers|voice|proof|never|channels", "choices": ["<short answer>", "…"], "tried": "<what you checked yourself and what stopped you, under 25 words>"}
+(when the question is who signs, wrote or made pages, add "key": "byline": it's asked once, for the whole site)
 Otherwise work ONE PAGE AT A TIME: finish a page completely, then move to the next. For each page:
 FIX {"page": "<path like /about>", "file": "<file path relative to the folder>", "field": "Title|Description|Opening|Image text|Questions|Text|Link|Sitemap|robots.txt", "before": "<exact text in the file>", "after": "<the new text>", "why": "<under 20 words>"}
 (one line per change), or SKIP {"page": "<path>", "why": "<under 15 words>"} if it needs nothing, and then:
@@ -435,9 +439,15 @@ Finish with: DONE`,
 
   // A question for the owner: a Flash task in Ready for you; the task waits for the answer. (Pages already finished
   // in this run stay saved.)
-  if (asks.length && !t.ask?.answer) {
+  if (asks.length && !t.ask?.answer && !t.ask?.aside) {
     const a = asks[0];
     const ask = { q: String(a.q).slice(0, 200), why: String(a.why ?? '').slice(0, 160), recommend: String(a.recommend ?? '').slice(0, 400), section: SECTIONS.has(a.section) ? a.section : 'sell', choices: (Array.isArray(a.choices) ? a.choices : []).map(String).slice(0, 4), tried: String(a.tried ?? '').slice(0, 240) };
+    // Who signs the pages is one question for the whole site (1.22.0): it waits on that one, or has its answer already.
+    if (isBylineAsk({ ...ask, key: a.key })) {
+      const before = await bylineState(bid);
+      await askByline(bid, id, ask);
+      return { summary: before === 'new' ? 'Asked you: who should sign your pages' : before === 'open' ? `${t.title}: waiting for who signs your pages` : `${t.title}: starting again, signed the way you chose`, output: { ...out, ask } };
+    }
     await store.putTask(bid, { id: `t-seo-ask-${bid}-${id}`, kind: 'answer', title: ask.q, flow: 'seo_ask', tool: 'seo', seoTask: id, mins: 1, sub: `For the Game plan task “${t.title}”. ${ask.why}${ask.tried ? ` Flash tried: ${ask.tried}` : ''}`, choices: ask.choices, recommend: ask.recommend });
     await S.patchTask(bid, id, { status: 'you', ask, note: 'Flash asked you a question in Ready for you' });
     return { summary: `Asked you: ${ask.q}`, output: { ...out, ask } };
@@ -515,12 +525,15 @@ export async function itemFeedback(bid: number, item: any, fb: { kind: string; t
   return w?.n || left ? `Discarded. Flash leaves ${page || 'it'} as it is and carries on with the rest of the task.` : 'Discarded. Flash drops this task and moves on to the next one.';
 }
 
-/** The owner answered Flash's question: keep the answer (also in Your business) and start the task again now. */
+/** The owner answered Flash's question: keep the answer (also in Your business) and start the task again now. Who signs
+ *  the pages (1.22.0): it becomes the site's, and the other tasks that asked get it too. Returns what happened. */
 export async function answerTask(bid: number, id: number, answer: string) {
   const t = await S.getTask(bid, id);
   if (!t?.ask) throw new Error('That question is no longer open.');
   const a = answer.trim().slice(0, 1500);
   if (!a) throw new Error('Type an answer.');
   await S.patchTask(bid, id, { status: 'todo', replied_at: new Date(), ask: { ...t.ask, answer: a, at: new Date().toISOString() }, note: 'You answered; Flash picks it up again', run_at: new Date() });
-  await store.addFacts(bid, [{ section: t.ask.section || 'sell', text: `${t.ask.q} Answer: ${a}`.slice(0, 1200), src: 'Your answer to Flash', learned: true }]);
+  const site = await keepByline(bid, t.ask, a);
+  await store.addFacts(bid, [{ section: site ? BASE.byline.section : t.ask.section || 'sell', text: `${site ? BASE.byline.q : t.ask.q} Answer: ${a}`.slice(0, 1200), src: 'Your answer to Flash', learned: true }]);
+  return { site, also: site ? await settleByline(bid) : 0 };
 }

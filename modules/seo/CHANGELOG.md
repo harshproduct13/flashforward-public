@@ -4,6 +4,19 @@ This module's own versions (`version` in [module.ts](module.ts)). The major alwa
 patch for fixes and tuning (a better skill, a UI fix), the minor for something new (a check, a step, a screen).
 How versions work: [AGENTS.md → Versions](../../AGENTS.md#versions) and [RELEASING.md](../../RELEASING.md).
 
+## 1.22.0 (2026-12-17)
+
+**Who signs your pages is asked once, for the whole site** (owner's call, 2026-12-17). A Game plan task that needed a
+byline asked on its own card and kept the answer to itself, so every new page asked again.
+- The answer signs every article, guide and comparison, and a free tool's "Made by" line. Flash doesn't ask again.
+  See it or change it in Setup → Who stands behind the site. "Only this page" in an answer keeps it to that page.
+- While the question is open, other tasks that need it wait on the one card. Your answer starts them all.
+- Discard the question and those tasks carry on with no byline.
+- "Ana, linked to the About page" is read as Ana, not the company; "No name on it" is read as no byline.
+- **Updating:** nothing to do, and no database change. If you already answered on a task's card, Flash uses that for the
+  site and closes other open cards asking the same. If your answers named different people, or said no name, it asks
+  once more when a page next needs it. Drafts already waiting in Ready for you aren't changed.
+
 ## 1.21.0 (2026-12-16)
 
 - Count up to two new page drafts per business day alongside the monthly allowance. Save capacity for scheduled jobs and wait out agent usage limits.
