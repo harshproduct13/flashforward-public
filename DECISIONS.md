@@ -8,6 +8,19 @@ How to add one: date, the decision in plain words, **Why**, and where it's built
 
 ## 2026-12-17
 
+- **The card in Ready for you never shows a website preview:** it stays short (what changes, why, the buttons, and a
+  warning when the site wouldn't build). The preview is in the panel behind "See exact changes": one picture, close up on
+  what changed, with a Before / After switch, then the words, then everything else (phone, Google, code) in closed rows.
+  A new page: the top of the page, "Read the page", its full text in a closed row. **Why:** show a little first and the
+  rest when asked; pictures on the card made it long and pushed Approve off the screen. *Built: SEO 1.24.0, app 1.16.4.*
+- **Every website change is shown as it will look, before it's approved:** pictures before and after (desktop and phone),
+  "Open the page" on a local address, how it reads in Google, and a warning when the site wouldn't build. Made from a
+  private copy on the owner's computer, never pushed. This is the one place a module serves something of its own (the
+  site, on localhost, only while it's used). **Why:** the words and the code don't show how a page looks; a longer intro
+  that reads fine can still crowd the page. *Built: SEO 1.24.0.*
+- **Flash changes only the public part of a website:** what visitors and Google see. Never server code, private settings,
+  package files or anything behind a login. *Built: SEO 1.24.0 (`modules/seo/lib/guard.ts`).*
+
 - **Approved website changes can go live together: 30 minutes after the first approval, one push, one commit a page.**
   It's a choice in Setup; sites from before stay on "right away", new ones start together. **Why:** nine pushes for one
   round of approvals meant nine deploys, and separate commits keep Undo per page. 30 minutes covers a round of approvals
