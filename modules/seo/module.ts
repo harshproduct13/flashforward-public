@@ -77,6 +77,9 @@ import { accountChoices, checkDedicatedPlanner, plannerUrl, PLANNER_URL, showPla
   plannerProfile, rememberedPlanner, type Chosen, type PlannerAccount, type PlannerProfile, type PlannerState } from './lib/planner.ts';
 import { connectPlanner, lookPrompt, ownerChoice, REPORT_SCHEMA, type Look } from './lib/planner-account.ts';
 import { ADS_SETUP_PHASES, adsSetupNote, adsSetupPhase, plannerFileProblem, type AdsSetupPhase } from './lib/ads-setup.ts';
+import { runPreviews, openPreview, unpictured } from './lib/preview.ts';
+import { keepCopies } from './lib/preview-build.ts';
+import { draftKey } from './lib/readable.ts';
 import { publishFixes, publishNow as mayPublish, bookTogether, togetherAt, TOGETHER_MIN, verifyLive, undoFix, BLOCK_TASK, unblockChat, deployChat } from './lib/publish.ts';
 import { runRankWatch, rankHistory, weekOf } from './lib/ranks.ts';
 import * as idx from './lib/indexing.ts';
@@ -688,7 +691,7 @@ const everDone = async (bid: number, step: string) =>
 export const seo: Tool = {
   id: 'seo', name: 'SEO & AEO',
   // This module's version: bump it with every change here (AGENTS.md → Versions). Changes: CHANGELOG.md in this folder.
-  version: '1.23.0', requires: '1.16.2',
+  version: '1.24.0', requires: '1.16.2',
   steps: {
     google_download: {
       label: 'Checking Chrome downloads', manual: true, thinks: true, timeoutMs: 3 * 60_000,
@@ -1136,12 +1139,28 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
     // One Game plan task, at its time: Claude drafts page changes (approvals) or asks the owner (a Flash task).
     work_task: {
       label: 'Working on a Game plan task', thinks: true, manual: true, timeoutMs: 30 * 60_000,
-      run: (ctx) => runTask(ctx),
+      async run(ctx) {
+        const r = await runTask(ctx), made = (r.output as any)?.made as string[] | undefined;
+        // Their pictures next (1.24.0), so they're there when the owner opens the drafts.
+        if (made?.length) await startSeo(ctx.business!, 'preview', { items: made }, 'Pictures of the changes just drafted').catch(() => {});
+        return r;
+      },
     },
     // The short version of waiting website fixes that have none (lib/summary.ts): one Claude call for all of them.
     summarize: {
       label: 'Summing up website fixes for you', thinks: true, manual: true, timeoutMs: 8 * 60_000,
       run: (ctx) => runSummarize(ctx),
+    },
+    // Before and after pictures of every website change waiting in Ready for you (1.24.0, lib/preview.ts): a private copy
+    // of the site on this computer, built with the change. No Claude; nothing is pushed.
+    preview: {
+      label: 'Picturing website changes before you approve them', manual: true, anytime: true, timeoutMs: 25 * 60_000,
+      async run(ctx) {
+        const out: any = { items: [] };
+        const ids = Array.isArray(ctx.input.items) ? ctx.input.items.map(String) : null;
+        const r = await runPreviews(ctx.business!, ids, { signal: ctx.signal, again: ctx.input.again === true, note: (t) => { out.items.push({ k: 'note', text: t }); ctx.progress(out); } });
+        return { summary: r.summary, output: { ...out, ...r } };
+      },
     },
     // Phase 6 (lib/publish.ts): approved fixes into the site's files, one commit each, published the way Setup says.
     publish: {
@@ -1376,6 +1395,9 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
         const waiting = await mayPublish(b.id, s);
         if (waiting.length) due.push({ step: 'publish', why: `${waiting.length} approved change${waiting.length > 1 ? 's' : ''} to publish`, key: `seo.publish:${b.id}:${waiting.map((i: any) => i.id).sort().join(',')}:${today()}`, business: b.id, maxAttempts: 1 });
       }
+      // Drafts with no pictures yet (1.24.0): from before this version, edited since, or drafted outside the Game plan.
+      const bare = await unpictured(b.id);
+      if (bare.length && !(await S.stepRunning(b.id, 'preview'))) due.push({ step: 'preview', why: `Pictures of ${bare.length} website change${bare.length > 1 ? 's' : ''}`, key: `seo.preview:${b.id}:${bare.map((i) => `${i.id}.${draftKey(i)}`).sort().join(',').slice(0, 400)}:${today()}`, business: b.id, maxAttempts: 1 });
       if (await S.liveCheckDue(b.id)) due.push({ step: 'verify_live', why: 'Checking published changes on the live site', key: `seo.verify_live:${b.id}:${Math.floor(Date.now() / 300_000)}`, business: b.id, maxAttempts: 1 });
       // Backlinks: sync setup task (appears once keyword study has targets), check badge fixes gone live, qualify directories, plan daily batch.
       if (s.url) {
@@ -1432,6 +1454,7 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
     const [pass, pub, history] = [await passState(bid, site), await publishState(bid, site), await S.history(bid)];
     return {
       // The Overview: what Flash does next, and the last work it finished (1.19.0).
+      previewing: !!(await S.stepRunning(bid, 'preview')),
       ...await upNext(bid, site, pass, plan, pub), lastDone: history.filter((e) => e.done).slice(0, 5).map((e) => ({ at: e.at, ...e.done })),
       setup, hints: hint,
       site: { ...site, research_work: undefined, folder: site.folder.replace(homedir(), '~') },
@@ -1471,6 +1494,7 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
   },
   // One taken back before it went live: the others' time may move, and with none left there's nothing to publish.
   async decided(bid, item, action) {
+    if (item.kind === 'fix') keepCopies(bid, (await store.listItems(bid, 'ready')).map((i) => i.id)); // its private copy isn't needed any more
     if (item.kind === 'fix' && action === 'unapprove') { await store.patchItem(bid, item.id, { done: null }); await bookTogether(bid); }
   },
 
@@ -1596,6 +1620,19 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
     },
     async publishPause(bid) { await S.patchSite(bid, { publish_paused: true }); await bookTogether(bid); return { ok: true }; },
     /** Undo one published fix: revert its commit and publish again. */
+    /** "Open the page" on a draft: the address of the private copy with the change in it, or the run that makes it. */
+    async openPreview(bid, body) {
+      const it: any = await store.getItem(bid, String(body.id ?? ''));
+      if (!it || it.tool !== 'seo' || it.kind !== 'fix' || it.status !== 'ready') throw new Error('That change isn’t waiting any more.');
+      const url = await openPreview(bid, it);
+      return url ? { url } : { run: (await S.stepRunning(bid, 'preview')) ?? await startSeo(bid, 'preview', { items: [it.id] }, 'You pressed Open the page') };
+    },
+    /** "Make them now", "Try again": the pictures of one draft. */
+    async makePreview(bid, body) {
+      const it: any = await store.getItem(bid, String(body.id ?? ''));
+      if (!it || it.tool !== 'seo' || it.kind !== 'fix' || it.status !== 'ready') throw new Error('That change isn’t waiting any more.');
+      return { run: (await S.stepRunning(bid, 'preview')) ?? await startSeo(bid, 'preview', { items: [it.id], again: true }, 'You asked for the pictures') };
+    },
     async undoFix(bid, body) { return undoFix(bid, String(body.id ?? '')); },
     /** "Try again" on a publishing task in Ready for you: publish that fix again (and check the live page again). */
     async retryFix(bid, body) {

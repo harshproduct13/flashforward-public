@@ -8,6 +8,7 @@
 //     A shared template is changed once, in one draft that names every page it changes.
 // A task that only the owner can do becomes a Flash task straight away, without Claude. Big tasks are worked a few
 // pages per run (`worked`), one run a day, so Ready for you never fills up.
+import { offLimits } from './guard.ts';
 import { pageLimit } from './page-limits.ts';
 import { agentLimit } from '../../../src/agents.ts';
 import { briefsForPage, briefFor, briefText } from './study.ts';
@@ -295,6 +296,8 @@ How to do it:
     // Exact edits only: the text must be in the file exactly once, inside the site folder.
     const good: any[] = [];
     for (const f of e.fixes) {
+      const off = offLimits(String(f.file)); // only the public part of the site (1.24.0)
+      if (off) { dropped.push(`${f.file}: ${off}, so Flash leaves it alone`); continue; }
       if (f.create) { // a whole new file (a new page)
         if (!newFileAt(site.folder, String(f.file))) { dropped.push(`${f.file}: can't be a new file there (outside the site, built output, already there, or its folder doesn't exist)`); continue; }
         good.push({ file: String(f.file).replace(/^\/+/, ''), field: smRun ? 'New file' : 'New page', before: '', after: String(f.content), why: String(f.why ?? '').slice(0, 200), also: [], create: true });

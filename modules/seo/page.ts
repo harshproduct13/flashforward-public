@@ -21,6 +21,8 @@ import { flashNow, upWhen, type Up } from './lib/up-when.ts';
 import { RANGES_NOTE } from './lib/ads-setup.ts';
 import { taskFlows } from './page-tasks.ts';
 import { backlinksTab, backlinkSettingsCard, backlinkPreviews, backlinkFlows, backlinkActions } from './page-backlinks.ts';
+import { readable } from './lib/readable.ts';
+import { hasText, previewTop, previewRows, previewActions } from './page-preview.ts';
 import './page.css';
 
 // The pages' own state. It lives only in the browser, like the prototype's.
@@ -1203,17 +1205,6 @@ function fixPreview(r: any, c: any): string {
 // ---------------------------------------------------------------- a page's changes as they read (Ready for you drawer)
 const FIELD_NAME: Record<string, string> = { Title: 'The title in Google results', Description: 'The text under the title in Google', Opening: 'The first lines of the page',
   Text: 'Text on the page', Questions: 'Hidden FAQ labels for Google and AI', 'Image text': 'Image descriptions', 'New page': 'The new page' };
-/** The words a visitor (or Google's results page) reads, pulled out of the code; '' when there are none. */
-function readable(code: string): string {
-  let t = String(code || '');
-  const attr = t.match(/^\s*[\w-]+\s*=\s*"([^"]*)"\s*$/); if (attr) return attr[1].trim(); // title="…", description="…"
-  t = t.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ');
-  for (let i = 0; i < 12 && /\{[^{}]*\}/.test(t); i++) t = t.replace(/\{[^{}]*\}/g, ' '); // JSX and data in {…}
-  t = t.replace(/<[^>]*>/g, ' ').replace(/[\w-]+=\s*("[^"]*"|'[^']*')?\s*\/?>?/g, ' ')
-    .replace(/^\s*[\w$]+\s*:\s*['"`]/, '').replace(/^\s*['"`]/, '').replace(/['"`]\s*,?\s*$/, '')
-    .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
-  return /[a-z]{3}/i.test(t) && !/^(import|const|export)\b/.test(t) ? t : '';
-}
 /** One paragraph: unchanged words plain, removed struck out, added marked; long unchanged runs fold into "…". */
 function wordDiff(a: string, b: string): string {
   const A = a.split(' '), B = b.split(' ');
@@ -1235,19 +1226,26 @@ function wordDiff(a: string, b: string): string {
   }).join(' ');
 }
 /** Ready for you's drawer: one page's changes, each as it will read with only the changed words marked, the code behind
- *  "Show the code"; editing shows the new text to change. */
+ *  closed rows with the pictures (page-preview.ts); editing shows the new text to change. */
 function fixPage(r: any, c: any): string {
   h = c.h; S = c.S; D = c.data ?? D;
   const ed = c.S?.editing;
   const also = r.also?.length ? `<p class="muted sm-t">This text is shared, so it also changes ${esc(r.also.join(', '))}.</p>` : '';
-  return also + (r.changes ?? []).map((ch: any, i: number) => {
-    const what = `<div class="fx-w"><b>${esc(FIELD_NAME[ch.field] ?? ch.field)}</b>${ch.why ? ` · ${esc(ch.why)}` : ''}</div>`;
-    if (ed) return `<div class="fx-c">${what}<textarea class="ta" id="edit-c${i}" rows="${ch.create ? 16 : 4}">${esc(ch.after)}</textarea></div>`;
-    if (ch.create) return `<div class="fx-c">${what}<div class="fx-h">A new file: <code>${esc(ch.file)}</code></div><details class="fx-code"><summary>Show the whole page</summary><pre>${esc(ch.after)}</pre></details></div>`;
+  const list: any[] = r.changes ?? [], fresh = list.filter((ch) => ch.create), old = list.filter((ch) => !ch.create);
+  const what = (ch: any) => `<div class="fx-w"><b>${esc(FIELD_NAME[ch.field] ?? ch.field)}</b>${ch.why ? ` · ${esc(ch.why)}` : ''}</div>`;
+  if (ed) return also + list.map((ch, i) => `<div class="fx-c">${what(ch)}<textarea class="ta" id="edit-c${i}" rows="${ch.create ? 16 : 4}">${esc(ch.after)}</textarea></div>`).join('');
+  const words = list.map((ch) => {
+    if (ch.create) return ch.why ? `<div class="fx-c">${what(ch)}</div>` : '';
     const a = readable(ch.before), b = readable(ch.after);
-    const shown = (a || b) && a !== b ? `<div class="fx-r">${wordDiff(a, b)}</div>` : '<div class="fx-h">Visitors see no change. This is code that Google and AI read.</div>';
-    return `<div class="fx-c">${what}${shown}<details class="fx-code"><summary>Show the code</summary><pre>${ch.file ? `${esc(ch.file)}\n\nNow:\n` : 'Now:\n'}${esc(ch.before)}\n\nAfter:\n${esc(ch.after)}</pre></details></div>`;
+    return `<div class="fx-c">${what(ch)}${(a || b) && a !== b ? `<div class="fx-r">${wordDiff(a, b)}</div>` : '<div class="fx-h">Visitors see no change. This is code that Google and AI read.</div>'}</div>`;
   }).join('');
+  // The rest is there when it's wanted: a new page's whole text, and the code of every change.
+  const pre = (t: string) => `<pre>${esc(t)}</pre>`;
+  const md = fresh.filter((ch) => /\.mdx?$/i.test(ch.file ?? ''));
+  const rows: [string, string, string, string][] = [];
+  if (md.length && !hasText(r)) rows.push(['text', 'Full text', '', md.map((ch) => `<div class="pv-text">${h.md(String(ch.after).replace(/^---\n[\s\S]*?\n---\n/, ''))}</div>`).join('')]);
+  if (list.length) rows.push(['code', 'Code', esc([...new Set(list.map((ch) => ch.file).filter(Boolean))].slice(0, 2).join(', ')), `<div class="fx-code">${fresh.map((ch) => pre(`${ch.file} (new file)\n\n${ch.after}`)).join('')}${old.map((ch) => pre(`${ch.file ? `${ch.file}\n\n` : ''}Now:\n${ch.before}\n\nAfter:\n${ch.after}`)).join('')}</div>`]);
+  return previewTop(r, c) + also + words + previewRows(r, c, rows);
 }
 
 function planPreview(r: any, c: any): string {
@@ -1279,6 +1277,7 @@ register('seo', {
   actions: {
     ...setupActions,
     ...backlinkActions,
+    ...previewActions(() => h),
     seoView: (a) => { setView(a); render(); },
     seoOvPillar: (a) => { M.ovPillar = a; render(); },
     seoAudit: async () => {

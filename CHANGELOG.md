@@ -4,6 +4,12 @@ The app's own changes: the loop, approvals, connectors, the database and the das
 own changelog in its folder (`modules/<id>/CHANGELOG.md`). How versions work: [AGENTS.md → Versions](AGENTS.md#versions)
 and [RELEASING.md](RELEASING.md).
 
+## 1.16.4 (2026-12-17)
+
+- A website task with several pages shows every page's warning on its card in Ready for you, with the page it's about.
+  Only the open page's was shown, so Approve all could send one out without a word.
+- A task that only adds pages says "See the details" instead of "See exact changes".
+
 ## 1.16.3 (2026-12-16)
 
 - **Sending a message in a Flash chat works again.** Since 1.16.2 the composer has a hidden file input (the clip)

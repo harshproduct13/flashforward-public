@@ -40,7 +40,7 @@ const move = async (id: string, action: string) => { const r = await store.moveI
 const ago = (id: string, min: number) => q(`UPDATE items SET decided_at = now() - make_interval(mins => $2) WHERE id = $1`, [id, min]);
 const runs = () => q(`SELECT id, status, run_at, input FROM runs WHERE business_id = $1 AND step = 'publish' AND status = 'queued' ORDER BY id`, [bid]);
 const pushes = () => Number(git(join(dir, 'hub.git'), 'rev-list', '--count', 'main')) - 1;
-const mins = (d: any) => Math.round((+new Date(d) - Date.now()) / 60_000);
+const mins = (d: any) => Math.round((+new Date(d) - Date.now()) / 60_000) + 0; // + 0: never -0
 
 test('updating: a site from before publishes each approval right away, and a new one starts together', async () => {
   await q(`INSERT INTO seo_sites (business_id, url, source, folder, publish) VALUES ($1, 'https://example.test', 'folder', $2, 'live')`, [bid, site]);

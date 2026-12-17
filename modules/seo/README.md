@@ -97,6 +97,13 @@ that's stopped or fails is tried again the next morning from 09:00, and after 3 
   Publishing → Checking live → Done, the runs show in the activity list, and History keeps every publish.
 - **Exact or not at all.** A fix's "before" text must still be in the file exactly once; if the file changed since the
   draft, the fix isn't forced: it fails with the reason and its task goes back to Flash to redraft that page.
+- **Seen before it's approved** (1.24.0): `preview` (no Claude, any hour) builds a private copy of the site with the draft
+  in it (`lib/preview-build.ts`: `git archive` → a temp folder → the site's own build, locked down with `sandbox-exec`)
+  and pictures the page before and after (`lib/preview.ts`). The result is `sitePreview` on the item, tied to the exact
+  draft (`draftKey`); `page-preview.ts` shows it. "Open the page" serves the copies on localhost. Static sites, plain
+  HTML and Next.js are built; any other falls back to the live page, then to the text.
+- **Only the public part** (1.24.0, `lib/guard.ts`): a draft never touches server code, private settings, package files or
+  pages behind a login.
 - **Right away, or together** (1.23.0, `seo_sites.publish_every`): 0 publishes each approval at once; 30 books one
   publish for 30 minutes after the first approval (`bookTogether`), one push with a commit a page.
 - **Git, carefully.** Only a fast-forward pull, never a merge or force push; files with uncommitted changes are left
