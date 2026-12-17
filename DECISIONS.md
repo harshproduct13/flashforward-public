@@ -12,7 +12,7 @@ How to add one: date, the decision in plain words, **Why**, and where it's built
   warning when the site wouldn't build). The preview is in the panel behind "See exact changes": one picture, close up on
   what changed, with a Before / After switch, then the words, then everything else (phone, Google, code) in closed rows.
   A new page: the top of the page, "Read the page", its full text in a closed row. **Why:** show a little first and the
-  rest when asked; pictures on the card made it long and pushed Approve off the screen. *Built: SEO 1.24.0, app 1.16.4.*
+  rest when asked; pictures on the card made it long and pushed Approve off the screen. *Built: SEO 1.24.0, app 1.17.1.*
 - **Every website change is shown as it will look, before it's approved:** pictures before and after (desktop and phone),
   "Open the page" on a local address, how it reads in Google, and a warning when the site wouldn't build. Made from a
   private copy on the owner's computer, never pushed. This is the one place a module serves something of its own (the
@@ -37,6 +37,7 @@ How to add one: date, the decision in plain words, **Why**, and where it's built
 - **Draft at most two new pages per business day alongside the monthly limit.** Revisions use the existing page allowance. **Why:** keep the pace of new pages manageable. *SEO 1.21.0.*
 - **Prioritize answered tasks in reply order and protect runs for scheduled work.** **Why:** Flash can act on replies promptly while leaving room for recurring checks. *SEO 1.21.0.*
 - **Give all Game plan tasks one schedule in plan order, 15 minutes apart from the end of quiet hours.** Keep recurring jobs at their own times and catch up after sleep. **Why:** separate morning and afternoon slots left Flash idle for hours. *SEO 1.21.0.*
+- **Posts use "Post with Claude / Antigravity" to select destinations before approval and schedule browser publishing.** Replaced the quick copy-and-open Instagram/X buttons in Ready for you and the Social calendar with a **Post with Claude / Antigravity** (or Codex) picker where the owner toggles Instagram and/or X before approving. Selected destinations stay visible on the post, **Approve** schedules it for its planned day/time (or now), and `social.publish` runs the connected browser agent (`Claude in Chrome` or `flash_chrome` with `uploadDirs`) to upload media and post the full caption as-is. If Instagram is selected under the browser picker, it posts via the browser agent even when the Instagram API is connected; otherwise Instagram uses the API when connected. **Why:** copy-pasting captions into opened tabs loses clipboard focus and leaves out images/videos, whereas the connected browser agent can schedule and publish media + captions natively on approval. *Built: Social 1.4.1, app 1.17.0.*
 
 ## 2026-12-15
 
@@ -55,7 +56,7 @@ How to add one: date, the decision in plain words, **Why**, and where it's built
   name sounded like something to read; what the owner gets is the plan of what to fix first, and why. *Built: SEO 1.19.1.*
 - **Connecting Keyword Planner is decided by plain code; the agent only reports what it sees.** The account the owner
   chose is kept until it's connected. **Why:** the agent shared the decision, lost the owner's "yes" and asked the
-  same question in a loop. *Built: SEO 1.18.2.*
+  same question in a loop. *Built: SEO 1.19.0.*
 
 ## 2026-12-12
 
