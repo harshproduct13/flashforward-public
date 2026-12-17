@@ -97,6 +97,8 @@ that's stopped or fails is tried again the next morning from 09:00, and after 3 
   Publishing → Checking live → Done, the runs show in the activity list, and History keeps every publish.
 - **Exact or not at all.** A fix's "before" text must still be in the file exactly once; if the file changed since the
   draft, the fix isn't forced: it fails with the reason and its task goes back to Flash to redraft that page.
+- **Right away, or together** (1.23.0, `seo_sites.publish_every`): 0 publishes each approval at once; 30 books one
+  publish for 30 minutes after the first approval (`bookTogether`), one push with a commit a page.
 - **Git, carefully.** Only a fast-forward pull, never a merge or force push; files with uncommitted changes are left
   alone; one commit per fix, in the owner's git name, saying which page, why and which approval.
 - **Live check** at 5, 15 and 45 minutes: the new words on the live page mean "Live and checked"; a Game plan task with

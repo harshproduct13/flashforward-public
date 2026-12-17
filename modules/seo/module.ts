@@ -77,7 +77,7 @@ import { accountChoices, checkDedicatedPlanner, plannerUrl, PLANNER_URL, showPla
   plannerProfile, rememberedPlanner, type Chosen, type PlannerAccount, type PlannerProfile, type PlannerState } from './lib/planner.ts';
 import { connectPlanner, lookPrompt, ownerChoice, REPORT_SCHEMA, type Look } from './lib/planner-account.ts';
 import { ADS_SETUP_PHASES, adsSetupNote, adsSetupPhase, plannerFileProblem, type AdsSetupPhase } from './lib/ads-setup.ts';
-import { publishFixes, verifyLive, undoFix, toPublish, BLOCK_TASK, unblockChat, deployChat } from './lib/publish.ts';
+import { publishFixes, publishNow as mayPublish, bookTogether, togetherAt, TOGETHER_MIN, verifyLive, undoFix, BLOCK_TASK, unblockChat, deployChat } from './lib/publish.ts';
 import { runRankWatch, rankHistory, weekOf } from './lib/ranks.ts';
 import * as idx from './lib/indexing.ts';
 import { chromeIndexing } from './lib/indexing-chrome.ts';
@@ -102,14 +102,15 @@ async function publishState(bid: number, site: S.Site) {
                         WHERE business_id = $1 AND tool = 'seo' AND kind = 'fix' AND status IN ('approved', 'scheduled', 'posted', 'failed') ORDER BY decided_at DESC LIMIT 50`, [bid]);
   const [bt] = await q(`SELECT 1 FROM tasks WHERE business_id = $1 AND id = $2 AND status <> 'done'`, [bid, BLOCK_TASK(bid)]);
   const blockedNow = !!bt;
-  return { paused: site.publish_paused, mode: site.publish, repo: site.repo, blocked: blockedNow, running: !!(await S.stepRunning(bid, 'publish')),
-    waiting: rows.filter((r) => r.status === 'approved' || (r.status === 'failed' && ['error', 'retry'].includes(r.publish?.status ?? ''))).map((r) => ({ id: r.id, page: r.page })),
+  const at = site.publish && !site.publish_paused ? await togetherAt(bid, site) : null; // approved changes going live together (1.23.0)
+  return { paused: site.publish_paused, every: site.publish_every, at, mode: site.publish, repo: site.repo, blocked: blockedNow, running: !!(await S.publishBusy(bid)),
+    waiting: rows.filter((r) => r.status === 'approved' || (r.status === 'failed' && ['error', 'retry'].includes(r.publish?.status ?? ''))).map((r) => ({ id: r.id, page: r.page, approved: r.status === 'approved' })),
     checking: rows.filter((r) => r.status === 'posted' && r.live?.status === 'pending').map((r) => ({ id: r.id, page: r.page, next: r.live.next })),
     failed: rows.filter((r) => r.status === 'failed').map((r) => ({ id: r.id, page: r.page, why: r.publish?.why ?? r.error })),
     // Each Game plan task's publishing stage, for its row: publishing, checking live, or needs you.
     byTask: Object.fromEntries([...new Set(rows.map((r) => r.task).filter(Boolean))].map((t) => {
       const mine = rows.filter((r) => r.task === t);
-      return [t, mine.some((r) => r.status === 'posted' && r.live?.status === 'pending' && r.live?.deploy === 'blocked') ? 'deployblock' : blockedNow && mine.some((r) => ['approved', 'scheduled', 'failed'].includes(r.status)) ? 'pubblock' : mine.some((r) => r.status === 'failed') ? 'pubfail' : mine.some((r) => ['approved', 'scheduled'].includes(r.status)) ? 'publishing' : mine.some((r) => r.status === 'posted' && r.live?.status === 'pending') ? 'checking' : ''];
+      return [t, mine.some((r) => r.status === 'posted' && r.live?.status === 'pending' && r.live?.deploy === 'blocked') ? 'deployblock' : blockedNow && mine.some((r) => ['approved', 'scheduled', 'failed'].includes(r.status)) ? 'pubblock' : mine.some((r) => r.status === 'failed') ? 'pubfail' : at && mine.some((r) => r.status === 'approved') ? 'pubwait' : mine.some((r) => ['approved', 'scheduled'].includes(r.status)) ? 'publishing' : mine.some((r) => r.status === 'posted' && r.live?.status === 'pending') ? 'checking' : ''];
     }).filter(([, v]) => v)),
     live: rows.filter((r) => r.status === 'posted').map((r) => ({ id: r.id, page: r.page, live: r.live?.status ?? '', commit: r.publish?.commit ?? '', mode: r.publish?.mode ?? '', at: r.publish?.at ?? '' })) };
 }
@@ -687,7 +688,7 @@ const everDone = async (bid: number, step: string) =>
 export const seo: Tool = {
   id: 'seo', name: 'SEO & AEO',
   // This module's version: bump it with every change here (AGENTS.md → Versions). Changes: CHANGELOG.md in this folder.
-  version: '1.22.0', requires: '1.16.2',
+  version: '1.23.0', requires: '1.16.2',
   steps: {
     google_download: {
       label: 'Checking Chrome downloads', manual: true, thinks: true, timeoutMs: 3 * 60_000,
@@ -1147,7 +1148,7 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
       label: 'Publishing approved changes', manual: true, anytime: true, timeoutMs: 5 * 60_000,
       async run(ctx) {
         const out: any = { items: [] };
-        const r = await publishFixes(ctx.business!, (text) => { out.items.push({ k: 'note', text }); ctx.progress(out); });
+        const r = await publishFixes(ctx.business!, (text) => { out.items.push({ k: 'note', text }); ctx.progress(out); }, ctx.input.all === true);
         return { summary: r.summary, output: { ...out, ...r } };
       },
     },
@@ -1370,8 +1371,9 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
         if (t) due.push({ step: 'work_task', why: `Game plan: ${t.title}`, input: { task: Number(t.id) }, key: taskKey(b.id, Number(t.id), t.last_job), business: b.id, maxAttempts: 1 });
       }
       // Phase 6: approving a fix is the go-ahead, so approved fixes go live (unless paused); each is checked on the live site after.
-      if (!s.publish_paused && s.publish && !(await S.stepRunning(b.id, 'publish'))) {
-        const waiting = await toPublish(b.id);
+      if (!s.publish_paused && s.publish && !(await S.publishBusy(b.id))) {
+        await bookTogether(b.id);
+        const waiting = await mayPublish(b.id, s);
         if (waiting.length) due.push({ step: 'publish', why: `${waiting.length} approved change${waiting.length > 1 ? 's' : ''} to publish`, key: `seo.publish:${b.id}:${waiting.map((i: any) => i.id).sort().join(',')}:${today()}`, business: b.id, maxAttempts: 1 });
       }
       if (await S.liveCheckDue(b.id)) due.push({ step: 'verify_live', why: 'Checking published changes on the live site', key: `seo.verify_live:${b.id}:${Math.floor(Date.now() / 300_000)}`, business: b.id, maxAttempts: 1 });
@@ -1458,13 +1460,18 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
   },
 
   // The owner approved one of this tool's items (or pressed Try again on a failed one): a page fix is published at once.
-  // The approval is the go-ahead; only a pause (Game plan) makes it wait.
-  async approved(bid, item) {
+  // The approval is the go-ahead; only a pause (Game plan), or going live together with the others (1.23.0), makes it wait.
+  async approved(bid, item, opts) {
     if (item.kind === 'backlink_batch' || item.kind === 'backlink_paid') { await bl.handleBatchApproved(bid, item); return; }
     if (item.kind !== 'fix') return;
     const s = await S.getSite(bid);
     if (item.status === 'failed') await store.patchItem(bid, item.id, { publish: { ...(item.publish ?? {}), status: 'retry' } });
-    if (!s.publish_paused && s.publish && !(await S.stepRunning(bid, 'publish'))) await startSeo(bid, 'publish', {}, 'You approved a change').catch(() => {});
+    if (item.status !== 'failed' && !opts?.now && (await bookTogether(bid))) return;
+    if (!s.publish_paused && s.publish && !(await S.publishBusy(bid))) await startSeo(bid, 'publish', opts?.now ? { all: true } : {}, 'You approved a change').catch(() => {});
+  },
+  // One taken back before it went live: the others' time may move, and with none left there's nothing to publish.
+  async decided(bid, item, action) {
+    if (item.kind === 'fix' && action === 'unapprove') { await store.patchItem(bid, item.id, { done: null }); await bookTogether(bid); }
   },
 
   // Ask for edits / discard with a reason on a page fix: redo now, leave that page, or try next week.
@@ -1551,8 +1558,18 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
       const s = await S.getSite(bid);
       if (!s.publish) throw new Error('Connect your website on Setup and choose how changes go live first.');
       await S.patchSite(bid, { publish_paused: false });
-      if (await S.stepRunning(bid, 'publish')) throw new Error('Flash is publishing right now.');
-      return { run: await startSeo(bid, 'publish', {}, 'You pressed Publish now') };
+      if (await S.publishBusy(bid)) throw new Error('Flash is publishing right now.');
+      const run = await startSeo(bid, 'publish', { all: true }, 'You pressed Publish now');
+      return { run };
+    },
+    /** Setup → Settings: each approved change right away, or everything approved together, 30 minutes after the first. */
+    async publishTogether(bid, body) {
+      const on = body.on === true || body.on === 'true';
+      await S.patchSite(bid, { publish_every: on ? TOGETHER_MIN : 0 });
+      const at = await bookTogether(bid), s = await S.getSite(bid);
+      // Switched to right away with changes waiting: they go now.
+      const run = !on && s.publish && !s.publish_paused && (await mayPublish(bid, s)).length && !(await S.publishBusy(bid)) ? await startSeo(bid, 'publish', {}, 'Approved changes go live right away now') : null;
+      return { every: on ? TOGETHER_MIN : 0, at, run };
     },
     /** The names Flash looks for in AI answers (Setup → Settings). Saving re-scores the saved answers; no engine is
      *  asked again. */
@@ -1577,7 +1594,7 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
       await S.patchSite(bid, { new_pages_month: n });
       return { n };
     },
-    async publishPause(bid) { await S.patchSite(bid, { publish_paused: true }); return { ok: true }; },
+    async publishPause(bid) { await S.patchSite(bid, { publish_paused: true }); await bookTogether(bid); return { ok: true }; },
     /** Undo one published fix: revert its commit and publish again. */
     async undoFix(bid, body) { return undoFix(bid, String(body.id ?? '')); },
     /** "Try again" on a publishing task in Ready for you: publish that fix again (and check the live page again). */
@@ -1768,7 +1785,8 @@ Close your tab with tabs_close_mcp. Finish with one line: DONE. ${DATA} Write no
     /** Step 3: how approved changes go out. */
     async savePublish(bid, body) {
       if (!['live', 'pr'].includes(body.mode)) throw new Error('Choose straight to the live site, or a pull request first.');
-      await S.patchSite(bid, { publish: body.mode });
+      const first = !(await S.getSite(bid)).publish; // a new site starts with changes going live together
+      await S.patchSite(bid, { publish: body.mode, ...(first && { publish_every: TOGETHER_MIN }) });
       await syncSetup(bid);
       return { ok: true };
     },
@@ -2143,7 +2161,7 @@ export const seoReady: ReadyHookMap = {
     hint: () => ({ check: 'publish that change again; the task closes once it goes through' }),
     async check(bid, t) {
       const r: any = await seo.routes!.retryFix(bid, { id: t.item });
-      const run = await S.stepRunning(bid, 'publish');
+      const run = await S.publishBusy(bid);
       if (run) return { run: Number(run), saw: 'I’m publishing it again now. It waits under With Flash meanwhile, and I’ll write here how it went.' };
       return { ok: false, saw: r?.note || 'publishing didn’t start: it may be paused in Settings, or not set up.', next: 'Check SEO & AEO → Settings → Publishing, then tell me again.' };
     },
