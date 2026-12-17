@@ -334,7 +334,7 @@ How to do it:
           ...(joined.length ? [{ label: 'Also does', detail: `One change a month per page, so this draft also does: ${joined.map((o: any) => `“${o.title}”`).join(', ')}.`, src: 'Game plan' }] : []),
           ...(also.length ? [{ label: 'Shared by other pages', detail: `This text comes from a file several pages use, so it also changes ${also.join(', ')}.`, src: good[0].file }] : []),
           ...good.slice(0, 3).map((c) => ({ label: c.field, detail: c.why, src: c.file })),
-          { label: 'What approving does', detail: 'Flash publishes the changes to your site, then checks the live page. You can undo it from History.', src: 'Flash' },
+          { label: 'What approving does', detail: 'Flash publishes the changes to your site (right away, or with the others you approve: Setup → Settings), then checks the live page. You can undo it from History.', src: 'Flash' },
         ],
       });
       made.push(item); goodCount += good.length; pagesWithFixes++;

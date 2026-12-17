@@ -8,6 +8,11 @@ How to add one: date, the decision in plain words, **Why**, and where it's built
 
 ## 2026-12-17
 
+- **Approved website changes can go live together: 30 minutes after the first approval, one push, one commit a page.**
+  It's a choice in Setup; sites from before stay on "right away", new ones start together. **Why:** nine pushes for one
+  round of approvals meant nine deploys, and separate commits keep Undo per page. 30 minutes covers a round of approvals
+  (16 minutes that day) without a long wait. *Built: SEO 1.23.0.*
+
 - **Who signs the pages is asked once and used everywhere.** One answer signs every article, guide, comparison and free
   tool; tasks that need it wait on one question, and it can be changed in Setup. **Why:** Flash asked the owner the same
   thing on four cards. *Built: SEO 1.22.0.*

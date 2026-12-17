@@ -25,6 +25,8 @@ export type Site = {
   /** The owner paused publishing (Game plan → Pause): approved fixes wait until they resume. Off by default, because
    *  approving a fix is the go-ahead to publish it. */
   publish_paused: boolean;
+  /** Minutes from the first approval until everything approved goes live at once (1.23.0); 0: each one right away. */
+  publish_every: number;
   /** Names an AI answer may use for the business ("Pillar", "Pillar AI"); empty: made from its name and domain. */
   brand_names: string[];
   goals: { market?: string; lead?: string; buyers?: string };
@@ -45,8 +47,8 @@ export type Site = {
   research_work: any;
 };
 
-const EMPTY: Site = { url: '', platform: '', host: '', source: '', folder: '', repo: '', branch: '', publish: '', publish_paused: false, brand_names: [], goals: {}, gsc_via: '', gsc_property: '', gsc_account: '', gsc_totals: {}, checks: {}, first_pass: 'report', first_report_at: null, research_work: {} };
-const COLS = ['url', 'platform', 'host', 'source', 'folder', 'repo', 'branch', 'publish', 'publish_paused', 'brand_names', 'goals', 'gsc_via', 'gsc_property', 'gsc_account', 'gsc_totals', 'checks', 'new_pages_month', 'trust', 'first_pass', 'first_report_at', 'research_work', 'gsc_sitemaps'] as const;
+const EMPTY: Site = { url: '', platform: '', host: '', source: '', folder: '', repo: '', branch: '', publish: '', publish_paused: false, publish_every: 0, brand_names: [], goals: {}, gsc_via: '', gsc_property: '', gsc_account: '', gsc_totals: {}, checks: {}, first_pass: 'report', first_report_at: null, research_work: {} };
+const COLS = ['url', 'platform', 'host', 'source', 'folder', 'repo', 'branch', 'publish', 'publish_paused', 'publish_every', 'brand_names', 'goals', 'gsc_via', 'gsc_property', 'gsc_account', 'gsc_totals', 'checks', 'new_pages_month', 'trust', 'first_pass', 'first_report_at', 'research_work', 'gsc_sitemaps'] as const;
 const JSONB = new Set(['goals', 'gsc_totals', 'checks', 'brand_names', 'trust', 'research_work', 'gsc_sitemaps']);
 
 /** Checks that belong to this computer, not to one business: saved once (in settings) for every business. */
@@ -607,6 +609,12 @@ export async function aiStats(bid: number, days = 28) {
 /** Is a step of SEO queued or running now (its run id)? */
 export async function stepRunning(bid: number, step: string): Promise<number | null> {
   const [r] = await q(`SELECT id FROM runs WHERE business_id = $1 AND tool = 'seo' AND step = $2 AND status IN ('queued', 'running') ORDER BY id DESC LIMIT 1`, [bid, step]);
+  return r ? Number(r.id) : null;
+}
+
+/** Is a publish running or about to? One booked for later (approved changes going live together) isn't. */
+export async function publishBusy(bid: number): Promise<number | null> {
+  const [r] = await q(`SELECT id FROM runs WHERE business_id = $1 AND tool = 'seo' AND step = 'publish' AND (status = 'running' OR (status = 'queued' AND run_at <= now())) ORDER BY id DESC LIMIT 1`, [bid]);
   return r ? Number(r.id) : null;
 }
 

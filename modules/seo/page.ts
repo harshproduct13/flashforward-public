@@ -121,7 +121,7 @@ function trustCard() {
 const auditNote = () => D?.health?.at ? `Audited ${esc(auditWhen())} · next on Sunday` : '';
 
 const PST: Record<string, [string, string]> = { draft: ['Waiting for your OK', 'c-yellow'], todo: ['To do', 'c-gray'], doing: ['In progress', 'c-blue'], you: ['Waiting on you', 'c-yellow'], done: ['Done', 'c-green'], dropped: ['Dropped', 'c-gray'],
-  publishing: ['Publishing', 'c-blue'], checking: ['Checking live', 'c-blue'], pubfail: ['Needs you', 'c-yellow'], pubblock: ['Blocked: needs you', 'c-yellow'], deployblock: ['Not live: deploy blocked', 'c-yellow'] };
+  pubwait: ['Goes live soon', 'c-blue'], publishing: ['Publishing', 'c-blue'], checking: ['Checking live', 'c-blue'], pubfail: ['Needs you', 'c-yellow'], pubblock: ['Blocked: needs you', 'c-yellow'], deployblock: ['Not live: deploy blocked', 'c-yellow'] };
 const dayName = (iso: string) => { const d = new Date(`${iso}T12:00:00`); const t = new Date(); t.setHours(12, 0, 0, 0);
   const n = Math.round((d.getTime() - t.getTime()) / 86400000);
   return n < 0 ? `Was due ${d.getDate()} ${MON[d.getMonth()]}` : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${d.getDate()} ${MON[d.getMonth()]}`; };
@@ -138,7 +138,7 @@ function planRows(): any[] {
     const local = at ? `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` : '';
     const time = at ? at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
     return { id: t.id, what: t.title, why: t.why, who: t.who, impact: t.impact, pages: t.pages, steps: t.steps, proof: t.proof, kind: t.kind, draft: t.draft, item: t.item_id, note: t.note,
-      when: pub === 'pubfail' || pub === 'pubblock' || pub === 'deployblock' ? 'When you’ve looked' : pub ? 'Now' : t.status === 'doing' ? 'Now' : t.status === 'you' ? 'When you’ve replied'
+      when: pub === 'pubfail' || pub === 'pubblock' || pub === 'deployblock' ? 'When you’ve looked' : pub === 'pubwait' && D?.publish?.at ? `Today, ${clock(D.publish.at)}` : pub ? 'Now' : t.status === 'doing' ? 'Now' : t.status === 'you' ? 'When you’ve replied'
         : t.schedule ? upWhen(t.schedule) : at ? `${dayName(local)}, ${time}` : t.due ? dayName(t.due) : 'No date',
       st, week: !t.due || new Date(`${t.due}T12:00:00`) <= eow };
   });
@@ -571,7 +571,7 @@ function introOverview(): string {
     </a>`).join('')}</div>
   </section>`;
 
-  return `${D?.running ? auditBar('overview') : ''}${pendingCard}${snapshotCard}${whatWeDo}${guide}`;
+  return `${D?.running ? auditBar('overview') : ''}${togetherNotice()}${pendingCard}${snapshotCard}${whatWeDo}${guide}`;
 }
 
 function analyticsTab() {
@@ -600,6 +600,14 @@ function firstPassPlan(): string {
       <p class="muted sm-t">${F.noted ? `${F.noted} improvement${F.noted > 1 ? 's' : ''} noted so far, for the first report.` : 'Improvements Flash finds on the way are noted for the first report.'}${need.length ? ` <a href="#/ready">${need.length} step${need.length > 1 ? 's need' : ' needs'} you in Ready for you</a>.` : ''}</p></div></section>
     <section><div class="sec-h"><h2>The first pass</h2><span class="muted sm-t">Each step starts when the one before it is done</span></div>
       <div class="card nx-list"><div class="nx nx-h"><span>Step</span><span>Who</span><span>When</span><span>Status</span></div>${F.steps.map(row).join('')}</div></section>`;
+}
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+/** Approved changes waiting to go live together (1.23.0): when, which, and Publish now. */
+function togetherNotice() {
+  const P = D?.publish, w: any[] = (P?.waiting ?? []).filter((x: any) => x.approved);
+  if (!P?.at || !w.length) return '';
+  const names = w.slice(0, 4).map((x) => esc(x.page || 'a change')).join(', ');
+  return `<section class="card an-live au-ask">${icon('clock', 14)}<div class="grow"><b>${w.length} approved change${w.length > 1 ? 's go' : ' goes'} live at ${clock(P.at)}${w.length > 1 ? ', together' : ''}.</b> ${names}${w.length > 4 ? ` and ${w.length - 4} more` : ''}. Anything else you approve before then goes too. <a href="#/ready">Take one back</a> in Ready for you → History.</div><button class="btn sm primary" data-act="seoPublishNow" data-arg="now">Publish now</button></section>`;
 }
 function scheduleNotice() {
   return D?.scheduleNote ? `<p class="muted sm-t">${esc(D.scheduleNote)}</p>` : '';
@@ -642,7 +650,7 @@ function plan() {
       <div class="card nx-list">${head}${shown.map(row).join('')}
         ${left ? `<button class="nx-more" data-act="seoPlanMore">Show ${Math.min(10, left)} more <span class="muted">· ${left} left</span></button>` : ''}</div></section>` : '';
   const note = `<p class="muted sm-t ch-note">Flash audits every Sunday night and adds new tasks from what it finds; a task closes by itself when its check passes. Last audit: ${esc(auditWhen())}.</p>`;
-  return `${auditBar('plan')}${scheduleNotice()}${ask}${week}${next}${note}`;
+  return `${auditBar('plan')}${togetherNotice()}${scheduleNotice()}${ask}${week}${next}${note}`;
 }
 
 // What a piece of Game plan work is, step by step, in plain words. Built from the kind of work it is.
@@ -851,7 +859,9 @@ function settingsSection(c: ViewCtx): string {
         : `<p class="muted sm-t">Connect your website above first, so approved changes can go live.</p>`}
       ${site.source && site.publish ? `<div class="li-row pub-set"><div class="grow"><b>${D?.publish?.paused ? 'Publishing is paused' : 'Approved changes publish by themselves'}</b>
         <span>${D?.publish?.paused ? `${D.publish.waiting.length ? `${D.publish.waiting.length} approved change${D.publish.waiting.length > 1 ? 's wait' : ' waits'}` : 'Changes you approve wait'} until you resume` : 'Approving a fix is the go-ahead. Flash checks the live page after, and you can undo any change from History'}</span></div>
-        <button class="btn sm${D?.publish?.paused ? ' primary' : ''}" data-act="${D?.publish?.paused ? 'seoPublishNow' : 'seoPublishPause'}">${D?.publish?.paused ? 'Resume' : 'Pause'}</button></div>` : ''}    </section>
+        <button class="btn sm${D?.publish?.paused ? ' primary' : ''}" data-act="${D?.publish?.paused ? 'seoPublishNow' : 'seoPublishPause'}">${D?.publish?.paused ? 'Resume' : 'Pause'}</button></div>
+      <div class="li-row pub-set"><div class="grow"><b>When approved changes go out</b><span>${D?.publish?.every ? `Everything you approve within ${D.publish.every} minutes of the first goes out in one push, so your host deploys once. Each page keeps its own commit, so you can still undo one` : 'Each change goes out as soon as you approve it. Going together means fewer deploys on your host'}</span></div>
+        <select class="inp" style="width:auto" data-change="seoTogether" aria-label="When approved changes go out"><option value="false"${D?.publish?.every ? '' : ' selected'}>Right away</option><option value="true"${D?.publish?.every ? ' selected' : ''}>Together, every 30 minutes</option></select></div>` : ''}    </section>
     <section class="card"><div class="sec-h"><h3>New pages and AI answers</h3></div>
       <div class="li-row pub-set"><div class="grow"><b>New pages a month</b>
         <span>The most new pages Flash starts in a month, so each one gets done well. A search that needs a page beyond this waits for next month.${D?.stage ? ` Auto follows your site’s stage: ${esc(D.stage.label)} (${esc(D.stage.why)}), ${D.stage.stage === 'starting' ? '10 a month' : '6 a month'}.` : ''}</span></div>
@@ -1384,12 +1394,17 @@ register('seo', {
     seoHistWho: (a) => { M.histWho = a; render(); },
     seoEditNames: () => { M.editNames = true; render(); },
     // Phase 6: pause / resume (Setup) and undo (History).
-    seoPublishNow: async () => {
-      try { const { run } = await h.call('seo', 'publishNow', {}); h.toast('Resumed: approved changes publish now.', 'send'); await h.refresh(); render();
+    seoPublishNow: async (a) => {
+      try { const { run } = await h.call('seo', 'publishNow', {}); h.toast(a === 'now' ? 'Publishing your approved changes now.' : 'Resumed: approved changes publish now.', 'send'); await h.refresh(); render();
         h.watchRun(run, async (r: any) => { await h.refresh(); render(); h.toast(r?.status === 'done' ? h.esc(r.summary || 'Published.') : `Publishing stopped: ${h.esc(r?.error || 'see History')}`, r?.status === 'done' ? 'check' : 'alert'); }); }
       catch (e: any) { h.toast(h.esc(e.message), 'alert'); }
     },
     seoPublishPause: async () => { try { await h.call('seo', 'publishPause', {}); await h.refresh(); render(); h.toast('Paused. Approved changes wait until you resume.', 'check'); } catch (e: any) { h.toast(h.esc(e.message), 'alert'); } },
+    seoTogether: async (_a, el) => {
+      try { const r = await h.call('seo', 'publishTogether', { on: (el as HTMLSelectElement).value === 'true' }); await h.refresh(); render();
+        h.toast(r.every ? `Saved. Approved changes go live together, ${r.every} minutes after the first.` : r.run ? 'Saved. The changes that were waiting are going live now.' : 'Saved. Each change goes live as soon as you approve it.', 'check'); }
+      catch (e: any) { h.toast(h.esc(e.message), 'alert'); }
+    },
     seoUndoFix: async (a) => {
       try { await h.call('seo', 'undoFix', { id: a }); await h.refresh(); render(); h.toast('Undone: the old version is going back on the live site.', 'check'); }
       catch (e: any) { h.toast(h.esc(e.message), 'alert'); }

@@ -4,6 +4,20 @@ This module's own versions (`version` in [module.ts](module.ts)). The major alwa
 patch for fixes and tuning (a better skill, a UI fix), the minor for something new (a check, a step, a screen).
 How versions work: [AGENTS.md → Versions](../../AGENTS.md#versions) and [RELEASING.md](../../RELEASING.md).
 
+## 1.23.0 (2026-12-17)
+
+**Approved changes can go live together** (owner's call, 2026-12-17). Each approval was pushed on its own, so a round of
+approvals meant a deploy on the host for each.
+- Setup → Settings → Publishing → "When approved changes go out": right away, or together. Together: the first approval
+  starts a 30-minute wait, and everything approved by its end goes out in one push. Each page keeps its own commit, so
+  one can still be undone alone.
+- While they wait, the Overview and Game plan say when they go live, with Publish now. Each one can be taken back.
+- Try again and Undo don't wait. Pause cancels the wait; Resume publishes what's approved.
+- If the computer is off when the time comes, they go out once FlashForward runs again.
+- A change taken back just as publishing starts no longer goes out.
+- **Updating:** a site from before stays on "right away" until its owner changes it. New sites start together.
+  Migration: `seo_publish_together` adds one column (`seo_sites.publish_every`).
+
 ## 1.22.0 (2026-12-17)
 
 **Who signs your pages is asked once, for the whole site** (owner's call, 2026-12-17). A Game plan task that needed a
